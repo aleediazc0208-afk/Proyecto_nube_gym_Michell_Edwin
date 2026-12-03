@@ -2,7 +2,7 @@
 // Local: http://127.0.0.1:8000/membresias
 const API = "https://ironfitness-michell-edwin-p0xm.onrender.com/membresias";
 
-// 2. API ALIADA: Restaurante "Sabor Criollo" (G4) - solo lectura
+// 2. API ALIADA: Restaurante "Sabor Criollo" solo lectura
 const API_ALIADO_URL = "https://proyecto-fullstack-sara-tatiana-4.onrender.com/Menu_completo";
 const MAX_ALIADOS = 4; // máximo de tarjetas aliadas a mostrar
 
@@ -39,8 +39,7 @@ const moneda = (n) => "$" + Number(n).toLocaleString("es-CO");
 const escapar = (t) =>
   String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-/* ---------- Campo de precio: solo dígitos, con separador de miles ---------- */
-// "80000" se muestra como "80.000". Se ignoran puntos, comas, letras y espacios.
+//precios membresias
 const soloDigitos = (t) => String(t).replace(/\D/g, "");
 
 inputValor.addEventListener("input", () => {
@@ -95,7 +94,7 @@ function render() {
       return `
       <article class="card">
         <img class="card-img" src="${escapar(s.imagen_url)}" alt="${escapar(s.cliente)}"
-             onerror="this.onerror=null;this.src=SIN_IMAGEN">
+            onerror="this.onerror=null;this.src=SIN_IMAGEN">
         <div class="card-top">
           <div class="avatar">${escapar(s.cliente.charAt(0).toUpperCase())}</div>
           <div>
@@ -185,18 +184,19 @@ async function eliminar(id) {
   }
 }
 
-/* =========================================================================
-   CONSUMO DE API EXTERNA (INTEROPERABILIDAD ENTRE SERVICIOS)
-   Aliado: Restaurante "Sabor Criollo" -> GET /Menu_completo
-   Llaves: nombre_plato, categoria (arreglo), precio, disponible_hoy, imagen_url
-   ========================================================================= */
+/* 
+  CONSUMO DE API EXTERNA 
+  Aliado: Restaurante "Sabor Criollo" -> GET /Menu_completo
+  Llaves: nombre_plato, categoria (arreglo), precio, disponible_hoy, imagen_url
+ */
+
 async function cargarServiciosAliados() {
   const contenedorAliados = document.getElementById("contenedor-aliados");
   const estadoAliados = document.getElementById("estado-aliados");
   if (!contenedorAliados || !estadoAliados) return;
 
   estadoAliados.style.display = "block";
-  estadoAliados.textContent = "Consultando catálogo en vivo del servidor aliado...";
+  estadoAliados.textContent = "Consultando catálogo en vivo del servidor Sabor Criollo...";
   contenedorAliados.innerHTML = "";
 
   try {
@@ -234,7 +234,7 @@ async function cargarServiciosAliados() {
         <article class="card tarjeta-aliada">
           <span class="etiqueta-origen">Aliado Externo</span>
           <img class="card-img" src="${escapar(imagen)}" alt="${escapar(titulo)}"
-               onerror="this.onerror=null;this.src=SIN_IMAGEN">
+              onerror="this.onerror=null;this.src=SIN_IMAGEN">
           <div class="card-body">
             <h3>${escapar(titulo)}</h3>
             <div class="fila">
@@ -322,11 +322,13 @@ preview.addEventListener("error", () => { preview.hidden = true; });
 /* ---------- Menú móvil ---------- */
 document.getElementById("burger").addEventListener("click", () => menu.classList.toggle("abierto"));
 
-/* ---------- Inicio ---------- */
+
+
+/* DOMContentLoaded */
 document.addEventListener("DOMContentLoaded", () => {
   cerrarModal();
-  cargar();                  // Datos propios (Actividad 8)
-  cargarServiciosAliados();  // Datos del aliado (Actividad 9)
+  cargar();                  // Datos propios 
+  cargarServiciosAliados();  // Datos del aliado 
 
   const btnRecargarAliados = document.getElementById("btn-recargar-aliados");
   if (btnRecargarAliados) {
