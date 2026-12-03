@@ -1,6 +1,10 @@
+// 1. API PROPIA (Render + MongoDB)
 // Local: http://127.0.0.1:8000/membresias
-// Producción: URL de Render
 const API = "https://ironfitness-michell-edwin-p0xm.onrender.com/membresias";
+
+// 2. API ALIADA: Restaurante "Sabor Criollo" (G4) - solo lectura
+const API_ALIADO_URL = "https://proyecto-fullstack-sara-tatiana-4.onrender.com/Menu_completo";
+const MAX_ALIADOS = 4; // máximo de tarjetas aliadas a mostrar
 
 const contenedor = document.getElementById("contenedor");
 const contador = document.getElementById("contador");
@@ -10,6 +14,7 @@ const modal = document.getElementById("seccion-formulario");
 const camposForm = document.getElementById("camposForm");
 const formSocio = document.getElementById("formSocio");
 const inputImg = document.getElementById("imagen-url");
+const inputValor = document.getElementById("valor");
 const preview = document.getElementById("preview");
 const menu = document.getElementById("menu");
 
@@ -34,7 +39,16 @@ const moneda = (n) => "$" + Number(n).toLocaleString("es-CO");
 const escapar = (t) =>
   String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-/* ---------- Cargar datos ---------- */
+/* ---------- Campo de precio: solo dígitos, con separador de miles ---------- */
+// "80000" se muestra como "80.000". Se ignoran puntos, comas, letras y espacios.
+const soloDigitos = (t) => String(t).replace(/\D/g, "");
+
+inputValor.addEventListener("input", () => {
+  const digitos = soloDigitos(inputValor.value).replace(/^0+/, "");
+  inputValor.value = digitos ? Number(digitos).toLocaleString("es-CO") : "";
+});
+
+/* ---------- Cargar datos propios ---------- */
 async function cargar() {
   try {
     const res = await fetch(API);
@@ -112,10 +126,18 @@ function render() {
 /* ---------- Guardar (POST) ---------- */
 formSocio.addEventListener("submit", async (e) => {
   e.preventDefault();
+
+  const valor = Number(soloDigitos(inputValor.value));
+  if (!valor || valor <= 0) {
+    alert("Ingresa un valor mensual válido (solo números, ej: 80000).");
+    inputValor.focus();
+    return;
+  }
+
   const nuevo = {
     cliente: document.getElementById("cliente").value.trim(),
     plan: document.getElementById("plan").value,
-    valor_mensual: parseFloat(document.getElementById("valor").value),
+    valor_mensual: valor,
     activa: document.getElementById("estado").value === "true",
     imagen_url: inputImg.value.trim(),
   };
@@ -163,6 +185,78 @@ async function eliminar(id) {
   }
 }
 
+/* =========================================================================
+   CONSUMO DE API EXTERNA (INTEROPERABILIDAD ENTRE SERVICIOS)
+   Aliado: Restaurante "Sabor Criollo" -> GET /Menu_completo
+   Llaves: nombre_plato, categoria (arreglo), precio, disponible_hoy, imagen_url
+   ========================================================================= */
+async function cargarServiciosAliados() {
+  const contenedorAliados = document.getElementById("contenedor-aliados");
+  const estadoAliados = document.getElementById("estado-aliados");
+  if (!contenedorAliados || !estadoAliados) return;
+
+  estadoAliados.style.display = "block";
+  estadoAliados.textContent = "Consultando catálogo en vivo del servidor aliado...";
+  contenedorAliados.innerHTML = "";
+
+  try {
+    // Petición HTTP GET al servidor externo en Render
+    const respuesta = await fetch(API_ALIADO_URL);
+
+    // Validar que el servidor externo responda con código 200 OK
+    if (!respuesta.ok) {
+      throw new Error(`El servidor aliado respondió con estado HTTP ${respuesta.status}`);
+    }
+
+    const datosExternos = await respuesta.json();
+
+    // Validar si el aliado aún no tiene registros cargados
+    if (!Array.isArray(datosExternos) || datosExternos.length === 0) {
+      estadoAliados.textContent = "El servicio aliado está en línea, pero aún no tiene registros publicados.";
+      return;
+    }
+
+    // Ocultar mensaje de carga si la respuesta fue exitosa
+    estadoAliados.style.display = "none";
+
+    contenedorAliados.innerHTML = datosExternos
+      .slice(0, MAX_ALIADOS)
+      .map((item) => {
+        const titulo = item.nombre_plato || "Plato sin nombre";
+        // categoria llega como arreglo: ["Sopas y Sancochos"]
+        const categoria = Array.isArray(item.categoria)
+          ? item.categoria.join(", ")
+          : item.categoria || "Sin categoría";
+        const disponible = item.disponible_hoy === true;
+        const imagen = item.imagen_url || SIN_IMAGEN;
+
+        return `
+        <article class="card tarjeta-aliada">
+          <span class="etiqueta-origen">Aliado Externo</span>
+          <img class="card-img" src="${escapar(imagen)}" alt="${escapar(titulo)}"
+               onerror="this.onerror=null;this.src=SIN_IMAGEN">
+          <div class="card-body">
+            <h3>${escapar(titulo)}</h3>
+            <div class="fila">
+              <span class="plan basico">${escapar(categoria)}</span>
+              <span class="etiqueta ${disponible ? "activa" : "vencida"}">${disponible ? "Disponible hoy" : "No disponible"}</span>
+            </div>
+            ${item.precio != null ? `<div class="precio">${moneda(item.precio)}</div>` : ""}
+          </div>
+        </article>`;
+      })
+      .join("");
+  } catch (error) {
+    // Aislamiento de fallos: si el servidor externo falla, la app propia NO se rompe
+    console.error("Error de interoperabilidad con API aliada:", error);
+    estadoAliados.style.display = "block";
+    estadoAliados.innerHTML = `
+      No fue posible cargar los servicios aliados en este momento
+      (el servidor externo puede estar iniciando).
+      <br><small>Detalle técnico: ${escapar(error.message)}</small>`;
+  }
+}
+
 /* ---------- Filtros del navbar ---------- */
 document.querySelectorAll("[data-filtro]").forEach((a) => {
   a.addEventListener("click", (e) => {
@@ -174,6 +268,11 @@ document.querySelectorAll("[data-filtro]").forEach((a) => {
     cerrarModal();
     render();
   });
+});
+
+// Cerrar el menú móvil al ir a "Servicios Aliados"
+document.querySelector('.menu a[href="#seccion-aliados"]').addEventListener("click", () => {
+  menu.classList.remove("abierto");
 });
 
 buscador.addEventListener("input", () => {
@@ -226,5 +325,11 @@ document.getElementById("burger").addEventListener("click", () => menu.classList
 /* ---------- Inicio ---------- */
 document.addEventListener("DOMContentLoaded", () => {
   cerrarModal();
-  cargar();
+  cargar();                  // Datos propios (Actividad 8)
+  cargarServiciosAliados();  // Datos del aliado (Actividad 9)
+
+  const btnRecargarAliados = document.getElementById("btn-recargar-aliados");
+  if (btnRecargarAliados) {
+    btnRecargarAliados.addEventListener("click", cargarServiciosAliados);
+  }
 });
